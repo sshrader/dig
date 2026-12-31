@@ -1,0 +1,5 @@
+import { $, el, link, sol } from './ui.js';
+fetch('/api/state').then((r) => r.json()).then(({ pot: p, cluster }) => {
+  if (!p.address) return $('prizeFacts').append(el('li', '', 'There is no prize wallet yet, so rounds are played for fun.'));
+  $('prizeFacts').append(el('li', '', 'Each round buries ' + Math.round(p.share * 100) + '% of the pot: half in the safe, 30% in the strongbox and 20% in the cash tin. What nobody finds goes back in the pot.'), el('li', '', 'A box pays when at least ' + p.need + ' signed-in ' + (p.need === 1 ? 'wallet has' : 'wallets have') + ' joined the round and ' + sol(p.min) + ' SOL or more is buried.'), el('li', '', p.mode === 'auto' ? 'Prizes are sent automatically, as soon as the box is out of the ground.' : p.mode === 'review' ? 'The owner checks each prize before it is sent.' : 'Payouts are switched off at the moment.'), el('li', '', 'Everything in and out is public: ', link('see the prize wallet', 'https://explorer.solana.com/address/' + p.address + (cluster === 'mainnet' ? '' : '?cluster=devnet')), cluster === 'mainnet' ? '.' : ' (test SOL).'));
+}).catch(() => {});

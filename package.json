@@ -1,0 +1,29 @@
+{
+  "name": "dig",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DIG: a multiplayer excavator game. Strongboxes are buried on the site, and what's in them is a coin's creator fees.",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server/index.js",
+    "dev": "node tools/local.js",
+    "demo": "node tools/local.js demo",
+    "wallet": "node tools/new-wallet.js",
+    "test": "node test/sim.test.js && node test/lag.test.js && node test/treasury.test.js && node test/server.test.js",
+    "test:guard": "esbuild test/guard.test.mjs --bundle --platform=node --outfile=dist/guard.test.cjs --log-level=warning && node dist/guard.test.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@pump-fun/pump-sdk": "4.3.2",
+    "@raydium-io/raydium-sdk-v2": "0.2.87-alpha",
+    "@solana/spl-token": "^0.4.8",
+    "@solana/web3.js": "^1.98.4",
+    "bn.js": "^5.2.2",
+    "buffer": "^6.0.3",
+    "esbuild": "^0.25.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}

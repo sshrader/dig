@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<!--HEAD-->
+<link rel="stylesheet" href="/style.css?b=%B%">
+</head>
+<body>
+<header><a class="brand" href="/">Dig</a><nav><a href="/">The game</a></nav></header>
+<main class="doc"><h1>Office</h1>
+<form id="signin"><label>Admin token<input type="password" id="tok" autocomplete="off"></label><div class="acts"><button class="b main">Unlock</button></div><p class="small" id="msg" role="status">The ADMIN_TOKEN set on the server. It stays in this tab.</p></form>
+<div id="office" class="doc" style="padding:0;margin:0" hidden>
+<section class="sheet" id="warnbox"><h2>To sort out</h2><ul id="warn" class="dots"></ul></section>
+<section class="sheet"><h2>The game</h2><p id="gameNow"></p><div class="acts"><button type="button" class="b" id="shut">Pause after this round</button></div></section>
+<section class="sheet"><h2>The pot</h2><p id="potNow"></p><p class="small" id="potRules"></p><div class="acts"><button type="button" class="b main" id="claim">Claim fees now</button></div><ul class="log" id="claims"></ul></section>
+<section class="sheet"><h2>Prizes</h2><ul class="list" id="payouts"></ul></section>
+<section class="sheet"><h2>Launch the coin</h2><p id="net"></p><form id="form" autocomplete="off"><div class="acts"><label class="photo" id="photo">Choose a picture<input type="file" id="img" accept="image/png,image/jpeg,image/webp,image/gif"></label></div>
+<div class="two"><label>Launchpad<select id="venue"><option value="pump">pump.fun</option><option value="launchlab">Raydium LaunchLab</option></select></label><label>First buy, in SOL<input id="buy" value="0.1" inputmode="decimal"></label><label>Name<input id="nm" maxlength="32"></label><label>Ticker<input id="tk" maxlength="10"></label><label class="wide">Description<textarea id="ds" maxlength="500" rows="3"></textarea></label><label>X<input id="tw" maxlength="120" placeholder="@yourcoin"></label><label>Website<input id="ws" maxlength="120" placeholder="This site, if left empty"></label></div>
+<p class="small" id="vfee" style="margin-top:12px"></p><div class="acts"><button type="button" class="b main" id="go">Launch</button></div></form><div class="log" id="log" role="log"></div></section>
+<section class="sheet"><h2>Coins that feed the pot</h2><ul class="list" id="coins"></ul><div class="log" id="tradelog" role="log"></div><p class="small">Launched it somewhere else? Add it here. Its fees only arrive if the prize wallet is in its fee split.</p><div class="two"><label>Coin address<input id="amint"></label><label>Ticker<input id="asym" maxlength="10"></label></div><div class="acts"><button type="button" class="b" id="add">Add this coin</button></div><p id="amsg" role="status"></p></section>
+<section class="sheet"><h2>LaunchLab platform</h2><p id="plat"></p><div class="two"><label>Platform fee, %<input id="pfee" value="1" inputmode="decimal"></label><label>Creator fee, %<input id="cfee" value="0" inputmode="decimal"></label></div><div class="acts"><button type="button" class="b" id="mkplat">Create the platform account</button></div><div class="log" id="platlog" role="log"></div></section>
+</div></main><script src="/office.js?b=%B%"></script></body></html>

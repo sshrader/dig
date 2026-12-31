@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<!--HEAD-->
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?b=%B%">
+</head>
+<body class="game">
+<canvas id="view" aria-label="The dig site"></canvas>
+<header><a class="brand" href="/">Dig</a><nav><span id="watching"></span><button type="button" class="t" id="sound">Sound on</button><a href="/rules">How it works</a><a id="buy" hidden target="_blank" rel="noopener">Trade the coin</a></nav></header>
+<main class="panel">
+  <section class="pot" aria-label="Prize"><strong id="prize">&hellip;</strong><p id="prizesub"></p></section>
+  <section><div class="now"><div><h1 id="head" role="status">Opening the site&hellip;</h1><p id="sub"></p></div><span id="count" aria-hidden="true"></span></div>
+    <form id="enter" hidden autocomplete="off"><label id="namebox">Your name<input id="name" maxlength="14" placeholder="Optional"></label><button class="b main" id="join">Start digging</button></form><p id="note" role="status"></p>
+    <div class="sign"><button type="button" class="b" id="wallet">Sign in with a wallet</button><p id="why">Only needed to win SOL. It&rsquo;s a free signature, never a transaction.</p></div></section>
+  <section class="more" id="keysbox"><p class="keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> drive, the mouse moves the bucket, click to dig and click again to tip it out, <kbd>E</kbd> scans.</p><p class="thumbs">Left thumb drives, right thumb moves the bucket. Buttons dig and scan.</p></section>
+  <section id="boxbox" class="more" hidden><h2>The boxes</h2><ul id="boxes" class="rows"></ul></section>
+  <section id="peoplebox" class="more" hidden><h2 id="peoplehead">Who&rsquo;s in</h2><ul id="people" class="rows"></ul></section>
+  <section id="paidbox" class="more" hidden><h2 id="paidsum"></h2><ul id="payouts" class="rows"></ul></section>
+  <section id="leadbox" class="more" hidden><h2>Most boxes found</h2><ul id="leaders" class="rows"></ul></section>
+</main>
+<div class="hud" id="hud">
+  <div class="top"><strong id="clock"></strong><ul id="chips"></ul></div>
+  <canvas id="mini" width="201" height="201" aria-hidden="true"></canvas><ul id="feed"></ul><p id="shout" role="status"></p><p id="tip" role="status"></p>
+  <div class="gauge" id="gauge"><div><span>Scanner</span><strong id="echo">&ndash;</strong></div><i><u id="needle"></u></i><p id="echosay">Press E to scan</p></div>
+  <div class="stick l" id="stickL"><i></i></div><div class="stick r" id="stickR"><i></i></div><button type="button" id="digb">Dig</button><button type="button" id="scanb">Scan<u id="scanw"></u></button>
+</div>
+<script src="/game.js?b=%B%"></script></body></html>

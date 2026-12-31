@@ -1,0 +1,6 @@
+node_modules
+data
+dist
+.env
+prize-wallet.json
+data-demo
