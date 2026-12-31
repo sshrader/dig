@@ -94,7 +94,7 @@ Each round has a random secret, and the boxes' places are worked out from it alo
 - The ground is a grid of whole centimetres. The server sends each scoop as a few numbers, and every page plays it with the same code (`shared/sim.js`), so everybody has exactly the same holes. Scoops are numbered, and a page that misses one asks for the ground again.
 - Your own machine moves at once and checks itself against the server's answer. `test/lag.test.js` measures the two at pings up to 250 ms.
 - 24 people digging and 100 watching took about 5% of one CPU core and 92 MB in a local test, and each page received about 6 KB a second.
-- A slow graphics card gets a plainer picture by itself. `DIG.stats` in the browser's console shows your ping.
+- A slow graphics card gets a plainer picture by itself, or choose with the **Picture** button: `auto`, `sharp` or `fast`. `DIG.stats` in the browser's console shows your ping, frame rate and graphics card.
 
 ## Cheating
 

@@ -87,6 +87,9 @@ $('wallet').addEventListener('click', async () => {
   } catch (e) { say(e.code === 4001 ? 'You declined to sign in.' : e.message, true); } finally { $('wallet').disabled = false; drawWallet(); }
 });
 const drawSound = () => { $('sound').textContent = sound.on ? 'Sound on' : 'Sound off'; }; $('sound').addEventListener('click', () => { sound.toggle(); drawSound(); }); drawSound();
+const LOOKS = ['auto', 'sharp', 'fast']; let look = 'auto'; try { look = LOOKS.find((l) => l === localStorage.getItem('dig:picture')) || 'auto'; } catch (e) { /* fine */ }
+const setLook = () => { $('look').textContent = 'Picture: ' + look; scene.picture(look); }; $('look').addEventListener('click', () => { look = LOOKS[(LOOKS.indexOf(look) + 1) % 3]; try { localStorage.setItem('dig:picture', look); } catch (e) { /* fine */ } setLook(); }); setLook();
+if (scene.weak) say('Your browser isn\u2019t using your graphics card, so this will be slow. Turn on graphics acceleration in its settings, then restart it.', true);
 
 /* ---------- what the server says ---------- */
 let es = null; const clock = (l) => { ends = l == null ? 0 : performance.now() + l; };

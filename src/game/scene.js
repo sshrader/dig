@@ -14,7 +14,7 @@ const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width
 
 export function makeScene(canvas, touch) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(46, 1, 0.4, 900);
-  gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.06; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; let ratio = Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 1.75), W = 1, H = 1;
+  gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.06; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; const full = () => Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2); let ratio = full(), W = 1, H = 1;
   const dome = makeSky(scene, gl); scene.environmentIntensity = 0.62; scene.fog = new THREE.Fog('#b9c2c6', 90, 520); const sun = new THREE.DirectionalLight('#ffe9c8', 4.2); sun.castShadow = true; sun.shadow.mapSize.setScalar(touch ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 5, far: 150 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; scene.add(sun, sun.target);
   const ground = makeTerrain(scene, touch), site = makeSite(scene, touch), h = ground.h, soil = new THREE.MeshStandardMaterial({ color: '#67462c', roughness: 1 });
 
@@ -53,7 +53,10 @@ export function makeScene(canvas, touch) {
   function reticle(p, a, r, ready) { aimed.m.visible = !!p; if (!p) return; const rr = Math.max(NEAR, Math.min(FAR, r)); aimed.set(p.x + Math.cos(a) * rr, p.z + Math.sin(a) * rr, 1.15, 0.76, a); aimed.m.material.opacity = ready ? 0.95 : 0.45; }
 
   /* ---------- the camera ---------- */
-  let fx = 0, fz = 0, fy = 0, yaw = 0, near = 0, orbit = 0.7, time = 0, shake = 0, slowFor = 0, frames = 0;
+  let fx = 0, fz = 0, fy = 0, yaw = 0, near = 0, orbit = 0.7, time = 0, shake = 0, fps = 0, lastDraw = performance.now(), began = lastDraw, step = 0, mode = 'auto'; const times = [];
+  const shade = (on) => { sun.castShadow = on; }, res = (r) => { ratio = r; size(); }, STEPS = [[40, () => res(Math.min(ratio, 1))], [26, () => shade(false)], [18, () => res(Math.min(ratio, 0.8))]]; // below this many frames a second, do this
+  // auto: as above. sharp: everything on, always. fast: no shadows, one dot for one dot.
+  function picture(m) { mode = m; step = 0; began = performance.now(); times.length = 0; shade(m !== 'fast'); res(m === 'fast' ? Math.min(1, full()) : full()); }
   function size() { W = canvas.clientWidth; H = canvas.clientHeight; if (!W || !H) return; gl.setPixelRatio(ratio); gl.setSize(W, H, false); cam.aspect = W / H; cam.fov = cam.aspect < 0.8 ? 62 : 46; cam.updateProjectionMatrix(); } new ResizeObserver(size).observe(canvas); size();
   // at: { x, z, h } to ride behind, or null to look around the site. look: how far the player has turned the view. side, down: how far right and up the middle should sit.
   function draw(dt, at, look = 0, zoom = 1, side = 0, down = 0) {
@@ -68,15 +71,17 @@ export function makeScene(canvas, touch) {
     for (let i = waves.length - 1; i >= 0; i--) { const w = waves[i]; w.t += dt; const q = w.t / 1.1; if (q >= 1) { w.l.gone(); waves.splice(i, 1); continue; } w.l.set(w.x, w.z, 1 + q * (w.own ? SCAN_RANGE : 8)); w.l.m.material.opacity = (1 - q) * 0.75; }
     for (const r of rings) r.m.material.opacity = 0.7 + Math.sin(time * 4) * 0.25; for (const f of flags) { f.g.rotation.y = Math.atan2(cam.position.x - f.x, cam.position.z - f.z); f.g.position.y = h(f.x, f.z); }
     gl.render(scene, cam);
-    // A machine that cannot keep up gets a plainer picture: first fewer pixels, then no shadows.
-    frames++; slowFor = dt > 0.028 ? slowFor + 1 : Math.max(0, slowFor - 1.5); if (frames > 90 && slowFor > 45) { slowFor = 0; if (ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.75); size(); } else if (gl.shadowMap.enabled) { gl.shadowMap.enabled = false; sun.castShadow = false; } }
+    // Judged on the usual frame over three seconds, so a hiccup while loading does not count. What shows least goes first, and the picture only
+    // drops below the screen's own sharpness when it would otherwise be a slide show.
+    const now = performance.now(), took = now - lastDraw; lastDraw = now; if (took > 3000) times.length = 0; else times.push(took); // away in another tab
+    if (now - began < 5000) times.length = 0; else if (times.reduce((a, b) => a + b, 0) > 3000 && times.length > 5) { fps = 1000 / times.sort((a, b) => a - b)[times.length >> 1]; times.length = 0; if (mode === 'auto' && step < STEPS.length && fps < (ratio > 1 ? 40 : STEPS[step][0])) { STEPS[step++][1](); began = now - 3500; } }
   }
-  const dir = new THREE.Vector3();
+  const dir = new THREE.Vector3(), info = gl.getContext().getExtension('WEBGL_debug_renderer_info'), card = info ? String(gl.getContext().getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
   return {
-    people, load(g, list, seat) { ground.load(g); site.load(h); for (const t of things.values()) { scene.remove(t.g); if (t.light) { scene.remove(t.light); t.light.material.dispose(); } } things.clear(); flags.splice(0).forEach(unflag); hints(null); bits = []; people(list, seat); },
+    people, picture, weak: /swiftshader|basic render|llvmpipe|software/i.test(card), load(g, list, seat) { ground.load(g); site.load(h); for (const t of things.values()) { scene.remove(t.g); if (t.light) { scene.remove(t.light); t.light.material.dispose(); } } things.clear(); flags.splice(0).forEach(unflag); hints(null); bits = []; people(list, seat); },
     more(list) { for (let i = folk.length; i < list.length; i++) folk.push(person(i, list[i])); }, pose, touched: ground.touched, dug, tipped, find, flag, wave, hints, reticle, draw, sign: site.sign, h, deep: ground.deep, get flags() { return flags; },
     // Where the mouse points on the ground: walks along the line of sight until it goes under.
     aim(px, py) { V.set((px / W) * 2 - 1, 1 - (py / H) * 2, 0.5).unproject(cam); dir.copy(V).sub(cam.position).normalize(); let t = 2, x = 0, z = 0; for (; t < 90; t += 0.35) { x = cam.position.x + dir.x * t; z = cam.position.z + dir.z * t; if (cam.position.y + dir.y * t < h(x, z)) return [x, z]; } return [x, z]; },
-    onScreen(x, up, z) { V.set(x, h(x, z) + up, z).project(cam); return [((V.x + 1) / 2) * W, ((1 - V.y) / 2) * H]; }, get yaw() { return yaw; }, get info() { return { calls: gl.info.render.calls, tris: gl.info.render.triangles, shadows: gl.shadowMap.enabled, ratio }; }, cam, gl,
+    onScreen(x, up, z) { V.set(x, h(x, z) + up, z).project(cam); return [((V.x + 1) / 2) * W, ((1 - V.y) / 2) * H]; }, get yaw() { return yaw; }, get info() { return { calls: gl.info.render.calls, tris: gl.info.render.triangles, shadows: sun.castShadow, ratio, fps: Math.round(fps), picture: mode, card }; }, cam, gl,
   };
 }

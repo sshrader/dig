@@ -8,7 +8,7 @@ function gritTexture(size) {
   const lattice = (n) => Float32Array.from({ length: n * n }, () => Math.random()), smooth = (t) => t * t * (3 - 2 * t);
   const layer = (n) => { const l = lattice(n); return (x, y) => { const a = (x / size) * n, b = (y / size) * n, i = Math.floor(a), j = Math.floor(b), u = smooth(a - i), v = smooth(b - j), g = (p, q) => l[(q % n) * n + (p % n)]; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v; }; };
   const a = [8, 16, 32, 64, 128].map(layer), broad = [4, 8, 16].map(layer), stones = Array.from({ length: 260 }, () => [Math.random() * size, Math.random() * size, 2 + Math.random() ** 3 * 9, 0.6 + Math.random() * 0.4, Math.random() * 3.14]), peb = new Float32Array(size * size);
-  for (const [x, y, r, k, t] of stones) for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) { const u = i * Math.cos(t) + j * Math.sin(t), v = (j * Math.cos(t) - i * Math.sin(t)) * 1.35, d = 1 - (u * u + v * v) / (r * r); if (d <= 0) continue; const p = ((Math.floor(y + j) + size) % size) * size + ((Math.floor(x + i) + size) % size); peb[p] = Math.max(peb[p], Math.sqrt(d) * k); }
+  for (const [x, y, r, k, t] of stones) for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) { const u = i * Math.cos(t) + j * Math.sin(t), v = (j * Math.cos(t) - i * Math.sin(t)) * 1.35, d = 1 - (u * u + v * v) / (r * r); if (d <= 0) continue; const p = ((Math.floor(y + j) + size) % size) * size + ((Math.floor(x + i) + size) % size); peb[p] = Math.max(peb[p], d * d * (3 - 2 * d) * k); }
   const d = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const k = y * size + x; let f = 0, w = 0.5, s = 0; for (const l of a) { f += l(x, y) * w; s += w; w *= 0.72; } const b = broad[0](x, y) * 0.5 + broad[1](x, y) * 0.3 + broad[2](x, y) * 0.2; d[k * 4] = Math.max(0, Math.min(255, ((f / s - 0.5) * 1.9 + 0.5) * 255)); d[k * 4 + 1] = peb[k] * 255; d[k * 4 + 2] = Math.max(0, Math.min(255, ((b - 0.5) * 1.8 + 0.5) * 255)); d[k * 4 + 3] = 255; }
   const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
@@ -37,7 +37,8 @@ export function soilMaterial() {
       vec3 heap = mix(${c('#5d3f29')}, ${c('#96693f')}, clamp(mid.r * .9 + near.r * .35 - .1, 0., 1.)) * (.66 + .6 * near.r); heap = mix(heap, ${c('#8d867a')}, smoothstep(.4, .9, near.g) * .5);
       vec3 ground = mix(mix(packed, layer, cut), heap, loose);
       soilWet = cut * (1. - loose) * smoothstep(.3, 2.6, deep); ground *= 1. - soilWet * .22 - .1 * cut;
-      soilBump = near.r * (.026 + .04 * loose + .02 * cut) + near.g * .035 + mid.r * (.05 + .07 * loose) + mid.g * .05 * max(loose, cut);
+      float fine = smoothstep(.02, .006, length(fwidth(vW))); // grain smaller than a dot on the screen only makes specks
+      soilBump = near.r * (.026 + .04 * loose + .02 * cut) * (.35 + .65 * fine) + near.g * .022 * fine + mid.r * (.05 + .07 * loose) + mid.g * .05 * max(loose, cut);
       diffuseColor.rgb *= ground * (1. - .35 * vSoil.z);`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= 1. - .75 * vSoil.z; reflectedLight.indirectSpecular *= 1. - .9 * vSoil.z;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1. - soilWet * .38;')
