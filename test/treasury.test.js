@@ -16,11 +16,11 @@ const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), until = async (f, w
   process.env.MAX_PRIZE_SOL = '0.5'; assert.equal(t.prize().lamports, 0.5 * SOL, 'the cap holds'); assert.equal(t.award(1, 0, winner(), SOL), null, 'and is checked again when paying'); delete process.env.MAX_PRIZE_SOL;
   process.env.MIN_PRIZE_SOL = '3'; assert.equal(t.prize().lamports, 0, 'a small pot rolls over'); delete process.env.MIN_PRIZE_SOL;
 
-  let w = winner(); t.award(1, 0, w, 1e8); assert.equal(t.award(1, 0, w, 1e8), null, 'one prize a box'); assert.equal(t.pot(), 1.9 * SOL, 'money owed leaves the pot at once');
+  let w = winner(); t.award(1, 0, w, 1e8); assert.equal(t.award(1, 0, w, 1e8), null, 'one prize a place'); assert.equal(t.pot(), 1.9 * SOL, 'money owed leaves the pot at once');
   await until(() => state(t, 1) === 'paid', 'a normal payment'); assert.equal(one(w).length, 1); assert.equal(one(w)[0].n, 1e8); assert.ok(!fs.readFileSync(file, 'utf8').includes('"raw"'));
 
-  // Three boxes in one round are three prizes, each paid once.
-  { const l = [winner(), winner(), winner()]; l.forEach((x, i) => t.award(50, i, x, 1e7 * (i + 1))); await until(() => t.view().payouts.filter((p) => p.round === 50 && p.state === 'paid').length === 3, 'three boxes'); l.forEach((x, i) => { assert.equal(one(x).length, 1); assert.equal(one(x)[0].n, 1e7 * (i + 1)); }); }
+  // Three places in one round are three prizes, each paid once.
+  { const l = [winner(), winner(), winner()]; l.forEach((x, i) => t.award(50, i, x, 1e7 * (i + 1))); await until(() => t.view().payouts.filter((p) => p.round === 50 && p.state === 'paid').length === 3, 'three places'); l.forEach((x, i) => { assert.equal(one(x).length, 1); assert.equal(one(x)[0].n, 1e7 * (i + 1)); }); }
 
   // Dropped by the network: nothing new is made until the first can no longer land.
   w = winner(); s.drop = true; t.award(2, 0, w, 1e8); await nap(80); const first = new Set(s.sent.slice(-3)); assert.equal(first.size, 1, 'only the same transaction is sent again'); assert.equal(one(w).length, 0);

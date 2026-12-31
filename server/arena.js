@@ -1,7 +1,8 @@
 'use strict';
-// Runs the rounds: a short lobby, the dig, the result, for ever. Knows nothing about HTTP or Solana.
+// Runs the rounds: a short lobby, the dig, the weigh-in, for ever. Knows nothing about HTTP or Solana.
 //
-// Where the boxes are never leaves this process until somebody digs one up, the last minute's hints, or the round is over. Pages send only what
+// Where the gold is never leaves this process until the round is over: a page is told what is in its own bucket and truck, the result of its own
+// tests, and how much everybody has washed. Pages send only what
 // their player is pressing. Every scoop is played here first and then sent out, so everybody's ground stays the same.
 const crypto = require('crypto'), zlib = require('zlib');
 const S = require('../shared/sim'), W = require('../shared/wire');
@@ -9,9 +10,9 @@ const { makeBot, NAMES } = require('./bots');
 const BURST = 8; // how many late inputs may be caught up at once
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex'), hex = () => crypto.randomBytes(32).toString('hex');
 
-// opts: { cast(event, data), tell(id, event, data), online(id), prize() -> { lamports, need }, onFind(round, box, seat, lamports) -> note, onEnd(result), cfg }
+// opts: { cast(event, data), tell(id, event, data), online(id), prize() -> { lamports, need }, onWin(round, place, seat, lamports) -> { ok, note }, onEnd(result), cfg }
 function makeArena(opts) {
-  const c = { lobbyMs: 15000, overMs: 16000, seconds: 300, fill: 5, least: 1, max: 24, perIp: 2, rate: 1, watchers: 400, lastCall: 45, ...opts.cfg };
+  const c = { lobbyMs: 15000, overMs: 16000, seconds: 420, fill: 5, least: 1, max: 24, perIp: 2, rate: 1, watchers: 400, lastCall: 45, ...opts.cfg };
   const queue = new Map(), lines = new Map(); // lines: visitor id -> their open connection to the dig
   let phase = 'lobby', until = 0, n = opts.first || 1, round = null, timer = null, loop = null, shut = false, lastOver = null;
   const left = () => (until ? Math.max(0, until - Date.now()) : null);
@@ -22,10 +23,9 @@ function makeArena(opts) {
   // A round pays only once enough different signed-in wallets have joined it. People may still join while it runs, so this can change until the end.
   const wallets = () => new Set(round.seats.filter((x) => x.eligible && x.wallet).map((x) => x.wallet)).size;
   const prizeView = () => ({ ...round.prize, wallets: wallets() });
-  const buried = () => round.g.finds.map((f) => (f.by >= 0 ? { id: f.id, box: f.box, kind: f.kind, p: f.by, x: f.x, z: f.z, y: f.top, paid: f.paid || 0 } : null)).filter(Boolean);
   // The ground as it is now: the changes since the start, squeezed.
   function groundView() { const { ground: q } = round.g, d = new Int16Array(q.h.length * 2); for (let i = 0; i < q.h.length; i++) { d[i] = q.h[i] - q.first[i]; d[i + q.h.length] = q.loose[i]; } return { ops: q.ops, z: zlib.deflateRawSync(Buffer.from(d.buffer)).toString('base64') }; }
-  const roundView = (full) => ({ n: round.n, land: round.g.land, commit: round.commit, seconds: c.seconds, left: Math.max(0, c.seconds - round.g.t), prize: prizeView(), people: round.seats.map(person), found: buried(), hints: round.g.hints || null, ground: full && round.g.ground.ops ? groundView() : null });
+  const roundView = (full) => ({ n: round.n, land: round.g.land, commit: round.commit, seconds: c.seconds, left: Math.max(0, c.seconds - round.g.t), prize: prizeView(), people: round.seats.map(person), ground: full && round.g.ground.ops ? groundView() : null });
   const seatOf = (id) => (round ? round.seats.findIndex((x) => x.id === id) : -1);
   const snapshot = (id) => ({ phase, lobby: lobbyView(), round: round ? roundView(true) : null, over: phase === 'over' ? lastOver : null, me: { seat: seatOf(id), queued: queue.has(id) } });
 
@@ -35,7 +35,7 @@ function makeArena(opts) {
     if (shut || queue.size < c.least) { if (until) { clearTimeout(timer); until = 0; } } else if (!until) later(c.lobbyMs, start);
     opts.cast('lobby', lobbyView());
   }
-  const canDropIn = () => phase === 'live' && c.seconds - round.g.t > c.lastCall && round.seats.filter((x) => !x.bot).length < c.max;
+  const canDropIn = () => phase === 'live' && c.seconds - round.g.t > c.lastCall && round.seats.filter((x) => !x.bot).length < c.max && round.seats.length < S.SLOTS;
   function join(q) {
     if (shut) return { error: 'The site is closed for now. Come back soon.' };
     const s = seatOf(q.id); if (s >= 0 && phase === 'live') return { error: 'You are already digging.' };
@@ -52,9 +52,9 @@ function makeArena(opts) {
   function start() {
     const seated = [...queue.values()].filter((q) => opts.online(q.id)).slice(0, c.max); for (const q of [...queue.values()]) if (!opts.online(q.id) || seated.includes(q)) queue.delete(q.id);
     until = 0; if (seated.length < c.least || shut) { for (const q of seated) queue.set(q.id, q); return consider(); }
-    // The size of the prize is fixed now. The fingerprint of where the boxes are is published now, and the secret itself after the round.
+    // The size of the prize is fixed now. The fingerprint of where the gold is is published now, and the secret itself after the round.
     const p = opts.prize(), secret = hex();
-    round = { n, commit: sha(secret), seats: [], g: S.newGame(hex(), secret, c.seconds), prize: { lamports: p.lamports, pot: Math.max(p.pot || 0, p.lamports), need: p.need, shares: S.BOXES.map(([, s]) => Math.floor(p.lamports * s)) } };
+    round = { n, commit: sha(secret), seats: [], g: S.newGame(hex(), secret, c.seconds), prize: { lamports: p.lamports, pot: Math.max(p.pot || 0, p.lamports), need: p.need, shares: S.SHARES.map((s) => Math.floor(p.lamports * s)) } };
     const names = NAMES.slice().sort(() => Math.random() - 0.5); seated.forEach(sit); for (let i = 0; round.seats.length < c.fill; i++) sit({ id: 'bot' + i, name: names[i % names.length], bot: true, think: makeBot() });
     round.seats.forEach((x, i) => { if (!x.bot) opts.tell(x.id, 'seat', { seat: i }); }); phase = 'live'; opts.cast('round', roundView(false)); dig();
   }
@@ -77,22 +77,23 @@ function makeArena(opts) {
       l.credit = Math.min(BURST, l.credit + 1); for (let i = 0; i < 3 && l.q.length && l.credit >= 1; i++) { const inp = l.q.shift(); l.credit--; l.ack = inp.seq; S.act(g, p, inp); if (l.q.length < 2) break; }
     }
     S.advance(g); const ev = g.ev; g.ev = []; const out = [];
-    for (const e of ev) { if (e.k === 'echo') { const l = lines.get(seats[e.to].id); if (l && l.ws.readyState === 1) l.ws.send(JSON.stringify([{ k: 'echo', x: e.x, z: e.z, v: e.v }])); continue; } if (e.k === 'find' && e.box) award(e); out.push(e); }
+    for (const e of ev) { if (e.k === 'echo') { const l = lines.get(seats[e.to].id); if (l && l.ws.readyState === 1) l.ws.send(JSON.stringify([{ k: 'echo', x: e.x, z: e.z, v: e.v }])); continue; } out.push(e); }
     const text = out.length ? JSON.stringify(out, (k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)) : null, all = g.ticks % 2 ? null : Buffer.from(W.packAll(g));
     for (const [id, l] of lines) { if (l.ws.readyState !== 1) continue; if (text) l.ws.send(text); if (l.ws.bufferedAmount > 1048576) { l.ws.terminate(); continue; } if (l.ws.bufferedAmount > 16384) continue; if (!all) continue; l.ws.send(all); const s = seatOf(id); if (s >= 0 && !g.players[s].off) l.ws.send(Buffer.from(W.packMe(g, g.players[s], l.ack))); }
     if (S.over(g)) finish();
   }
-  // Somebody has dug up a box. It pays if they are signed in with a wallet that may win, and enough wallets are playing.
-  function award(e) {
-    const f = round.g.finds[e.id], x = round.seats[e.p], share = round.prize.shares[f.kind], ok = share > 0 && x.eligible && x.wallet && wallets() >= round.prize.need; e.paid = 0; e.note = '';
-    if (ok) { try { const r = opts.onFind(round.n, f.kind, x, share); if (r && r.ok) { f.paid = e.paid = share; e.note = r.note || ''; } else e.note = 'It could not be paid, so it stays in the pot.'; } catch (err) { console.error('Could not record a prize:', err); e.note = 'It could not be recorded, so it stays in the pot.'; } }
-    else if (share > 0) e.note = !x.wallet ? 'Not signed in, so it stays in the pot.' : !x.eligible ? 'This wallet can\u2019t win prizes, so it stays in the pot.' : 'Too few signed-in wallets, so it stays in the pot.';
+  // The prize goes to the three who washed the most among those who can win it: signed in with a wallet that may, and with an ounce or more. Bots
+  // and guests are weighed like everybody else, but the places that pay pass them by.
+  function pay(order) {
+    const { g, seats, prize } = round, wins = []; if (!(prize.lamports > 0) || wallets() < prize.need) return wins;
+    for (const i of order) { const x = seats[i], place = wins.length; if (place >= prize.shares.length) break; if (!x.eligible || !x.wallet || S.weigh(g.players[i]) < S.LEAST) continue; const w = { place, p: i, paid: 0, note: '' }; wins.push(w); const share = prize.shares[place]; if (!(share > 0)) continue;
+      try { const r = opts.onWin(round.n, place, x, share); if (r && r.ok) { w.paid = share; w.note = r.note || ''; } else w.note = 'It could not be paid, so it stays in the pot.'; } catch (err) { console.error('Could not record a prize:', err); w.note = 'It could not be recorded, so it stays in the pot.'; } }
+    return wins;
   }
-
   function finish() {
-    clearTimeout(loop); const { g, seats } = round, score = (p) => p.boxes * 1000 + p.points + p.moved / 400, order = g.players.slice().sort((a, b) => score(b) - score(a)).map((p) => p.id);
-    const result = { n: round.n, at: Date.now(), seconds: Math.round(g.t), land: g.land, secret: g.secret, commit: round.commit, order, prize: prizeView(), people: seats.map((x, i) => { const p = g.players[i]; return { ...person(x), boxes: p.boxes, finds: p.finds, points: p.points, scoops: p.scoops, scans: p.scans, moved: Math.round(p.moved / 40) / 10 }; }), boxes: g.finds.filter((f) => f.box).map((f) => ({ kind: f.kind, x: f.x, z: f.z, deep: f.deep, p: f.by, at: f.at ? Math.round(f.at) : null, paid: f.paid || 0 })) };
-    phase = 'over'; n++; lastOver = result; try { opts.onEnd({ ...result, seats }); } catch (e) { console.error('Could not save round ' + round.n + ':', e); }
+    clearTimeout(loop); const { g, seats } = round, order = g.players.slice().sort((a, b) => S.weigh(b) - S.weigh(a) || b.moved - a.moved || a.id - b.id).map((p) => p.id); phase = 'over'; n++; const wins = pay(order);
+    const result = { n: round.n, at: Date.now(), seconds: Math.round(g.t), land: g.land, secret: g.secret, commit: round.commit, order, wins, prize: prizeView(), people: seats.map((x, i) => { const p = g.players[i]; return { ...person(x), gold: Math.round(S.weigh(p) * 100) / 100, trucks: p.trucks, scoops: p.scoops, scans: p.scans, moved: Math.round(p.moved / 40) / 10, left: Math.round((p.truck.gold + p.pay) * 100) / 100 }; }) };
+    lastOver = result; try { opts.onEnd({ ...result, seats }); } catch (e) { console.error('Could not save round ' + round.n + ':', e); }
     later(c.overMs, reset); opts.cast('over', lastOver);
   }
   function reset() { clearTimeout(timer); clearTimeout(loop); phase = 'lobby'; until = 0; round = null; consider(); }
@@ -105,7 +106,7 @@ function makeArena(opts) {
   }
 
   return {
-    join, leave, snapshot, connect, ground: () => (round ? { n: round.n, ...groundView(), found: buried(), hints: round.g.hints || null } : null),
+    join, leave, snapshot, connect, ground: () => (round ? { n: round.n, ...groundView() } : null),
     get phase() { return phase; }, get n() { return n; }, get round() { return round; },
     close(v) { shut = !!v; if (shut) for (const id of [...queue.keys()]) { queue.delete(id); opts.tell(id, 'left', { why: 'The site is closed for now.' }); } consider(); },
     get shut() { return shut; }, stop() { clearTimeout(timer); clearTimeout(loop); for (const l of lines.values()) l.ws.close(1001); },

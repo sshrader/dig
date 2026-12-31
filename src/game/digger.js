@@ -1,16 +1,16 @@
 // An excavator, about 15 tonnes, built from code. The undercarriage follows the ground, the house slews, and the arm is worked backwards from
 // where the bucket has to be, with every hydraulic ram and the bucket linkage following along as they do on a real one.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { IDLE, DIGGING, DIG_TIME, DUMP_TIME } from '../../shared/sim.js';
 
 const RAD = Math.PI / 180, BOOM = 4.7, STICK = 2.7, FOOT = [0.55, 0.62], TR = 0.44, TL = 3.0, PADS = 46, LOOP = 2 * TL + 2 * Math.PI * TR, PITCH = LOOP / PADS; // the foot is measured from the slewing ring
 // Finishes: colour, roughness, metalness, and whether it takes the machine's own paint.
-const PAINT = ['#ffffff', 0.34, 0.05, 1], DARK = ['#24272a', 0.62, 0.25, 0], STEEL = ['#5a5d5f', 0.5, 0.75, 0], WORN = ['#8f8d88', 0.36, 0.9, 0], CHROME = ['#e8ecef', 0.1, 1, 0], RUBBER = ['#17181a', 0.9, 0, 0], GREY = ['#3a3f44', 0.5, 0.2, 0], LAMP = ['#fff6dc', 0.15, 0, 0], RED = ['#b3201a', 0.35, 0, 0], AMBER = ['#ff9c1a', 0.25, 0, 0], SEAT = ['#2c2f36', 0.85, 0, 0], VEST = ['#ff7a1a', 0.8, 0, 0], SKIN = ['#b98362', 0.7, 0, 0], HAT = ['#f4f4ef', 0.4, 0, 0];
+export const PAINT = ['#ffffff', 0.34, 0.05, 1], DARK = ['#24272a', 0.62, 0.25, 0], STEEL = ['#5a5d5f', 0.5, 0.75, 0], WORN = ['#8f8d88', 0.36, 0.9, 0], CHROME = ['#e8ecef', 0.1, 1, 0], RUBBER = ['#17181a', 0.9, 0, 0], GREY = ['#3a3f44', 0.5, 0.2, 0], LAMP = ['#fff6dc', 0.15, 0, 0], RED = ['#b3201a', 0.35, 0, 0], AMBER = ['#ff9c1a', 0.25, 0, 0], SEAT = ['#2c2f36', 0.85, 0, 0], VEST = ['#ff7a1a', 0.8, 0, 0], SKIN = ['#b98362', 0.7, 0, 0], HAT = ['#f4f4ef', 0.4, 0, 0];
 const col = new THREE.Color();
 function bake(geo, [c, rough, metal, paint]) { const g = geo.index ? geo.toNonIndexed() : geo, n = g.attributes.position.count, a = new Float32Array(n * 3), b = new Float32Array(n * 3); col.set(c); for (let i = 0; i < n; i++) { a.set([col.r, col.g, col.b], i * 3); b.set([rough, metal, paint], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('pbr', new THREE.BufferAttribute(b, 3)); g.deleteAttribute('uv'); return g; }
-const kit = () => {
+export const kit = () => {
   const l = [], add = (g, f) => { l.push(bake(g, f)); return api; };
   const api = {
     box: (f, x0, x1, y0, y1, z0, z1, r = 0.03) => { const w = x1 - x0, h = y1 - y0, d = z1 - z0; return add((r ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)) : new THREE.BoxGeometry(w, h, d)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), f); },
@@ -70,13 +70,13 @@ function geometry() {
     k.plate(STEEL, [...shell, ...off(-0.045).reverse()], -W, W, 0.004); for (const s of [-1, 1]) k.plate(DARK, shell, s * W - 0.022, s * W + 0.022, 0.004).plate(WORN, [[1.0, 0.42], [1.2, 0.05], [1.12, -0.02], [0.9, 0.36]], s * W - 0.04, s * W + 0.04, 0.006); k.box(WORN, 1.06, 1.24, -0.005, 0.045, -W - 0.02, W + 0.02, 0.01);
     for (let i = 0; i < 5; i++) { const z = -0.44 + i * 0.22; k.plate(WORN, [[1.12, 0.07], [1.22, 0.07], [1.4, 0.0], [1.22, -0.03], [1.12, -0.03]], z - 0.045, z + 0.045, 0.008); } for (const z of [-0.2, 0.2]) k.plate(DARK, [[-0.12, 0.05], [0.02, -0.12], [0.16, -0.06], [0.12, 0.3], [0.05, 0.56], [-0.06, 0.52]], z - 0.03, z + 0.03, 0.006); k.rod(WORN, 'z', 0.055, 0.5, 0, 0, 0, 14).rod(WORN, 'z', 0.045, 0.5, -0.02, 0.44, 0, 14); for (const x of [0.25, 0.62]) k.box(DARK, x, x + 0.08, 0.72, 0.83, -W, W, 0.01); G.bucket = k.done();
     // a load of earth, heaped above the lip
-    const e = new THREE.IcosahedronGeometry(1, 4).scale(0.56, 0.42, 0.5), p = e.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + 0.12 * Math.sin(x * 19 + z * 23) * Math.sin(y * 17 + z * 13); p.setXYZ(i, x * n + 0.52, y * n + 0.16, z * n); } e.computeVertexNormals(); G.load = e;
+    const e = mergeVertices(new THREE.IcosahedronGeometry(1, 5).deleteAttribute('uv').deleteAttribute('normal')).scale(0.56, 0.42, 0.5), p = e.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + 0.12 * Math.sin(x * 19 + z * 23) * Math.sin(y * 17 + z * 13); p.setXYZ(i, x * n + 0.52, y * n + 0.16, z * n); } e.computeVertexNormals(); G.load = e;
   }
   for (const [name, r, len, rod] of [['boomRam', 0.085, 1.25, 1.3], ['stickRam', 0.09, 1.65, 1.75], ['bucketRam', 0.07, 1.35, 1.3]]) { G[name] = [kit().rod(DARK, 'x', r, len, len / 2 + 0.06, 0, 0, 16).rod(GREY, 'x', r * 1.16, 0.09, len + 0.03, 0, 0, 16).rod(WORN, 'z', r * 0.95, r * 2.1, 0, 0, 0, 14).pipe(RUBBER, [[0.18, r, 0], [0.3, r + 0.05, 0], [len - 0.2, r + 0.04, 0], [len - 0.08, r, 0]], 0.016, 10).done(), kit().rod(CHROME, 'x', r * 0.55, rod, rod / 2 + 0.05, 0, 0, 14).rod(WORN, 'z', r * 0.85, r * 2, 0, 0, 0, 14).done()]; }
   { const link = (len, z) => { const k = kit(); for (const s of [-1, 1]) k.box(DARK, -0.05, len + 0.05, -0.045, 0.045, s * z - 0.02, s * z + 0.02, 0.015); return k.rod(WORN, 'z', 0.035, z * 2 + 0.08, len, 0, 0, 10).done(); }; G.rocker = link(0.56, 0.2); G.link = link(0.5, 0.12); }
   return G;
 }
-function machineMaterial(paint, belt) {
+export function machineMaterial(paint, belt) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 1 }), u = { paint: { value: new THREE.Color(paint) }, roll: { value: 0 } }; m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pbr; varying vec3 vPbr; varying vec3 vO;' + (belt ? '\nattribute float along; uniform float roll;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = pbr; vO = position;');
@@ -92,7 +92,7 @@ function machineMaterial(paint, belt) {
 }
 // Lettering on the boom and the counterweight, in a colour that shows on the machine's own.
 const DECALS = {}, decal = (ink) => DECALS[ink] || (DECALS[ink] = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d'); g.fontStretch = 'expanded'; g.font = '900 150px Archivo'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink; g.fillText('DIG 15', 256, 88, 500); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); })()), decalGeo = new THREE.PlaneGeometry(1, 0.3125);
-const glass = new THREE.MeshStandardMaterial({ color: '#8fb0b8', roughness: 0.04, metalness: 0.0, transparent: true, opacity: 0.26, envMapIntensity: 2.2, depthWrite: false });
+export const glass = new THREE.MeshStandardMaterial({ color: '#8fb0b8', roughness: 0.04, metalness: 0.0, transparent: true, opacity: 0.26, envMapIntensity: 2.2, depthWrite: false });
 
 // Where the wrist should be, against where the bucket is wanted: [time, forward, up from the ground, bucket angle]
 const OPEN = [0, 1.95, -78], CARRY = [-0.1, 2.55, -188], DIGS = [[0, ...OPEN], [0.3, 0.8, 1.14, -66], [0.62, 0, 0.72, -104], [0.92, -0.55, 1.0, -165], [DIG_TIME, ...CARRY]], DUMPS = [[0, ...CARRY], [0.38, 0.35, 2.6, -62], [0.6, 0.35, 2.5, -40], [DUMP_TIME, ...OPEN]];
@@ -118,7 +118,7 @@ export function makeDigger(paint, touch, soilMat) {
       const spin = first ? 0 : Math.atan2(Math.sin(p.h - last.h), Math.cos(p.h - last.h)), go = first ? 0 : (p.x - last.x) * c + (p.z - last.z) * s; if (Math.abs(go) < 2) { roll[0] += go + spin * 1.22; roll[1] += go - spin * 1.22; } belts.forEach((m, i) => { m.userData.u.roll.value = ((roll[i] % LOOP) + LOOP) % LOOP; });
       const work = p.phase !== IDLE || Math.abs(go) > 0.002; bounce += ((p.phase === DIGGING && p.t > 0.3 && p.t < 0.95 ? 1 : 0) - bounce) * Math.min(1, dt * 8); house.rotation.set(0, p.h - p.s, 0); house.position.y = 1.0 + Math.sin(time * 61 + p.x) * (work ? 0.0035 : 0.0015); root.rotateZ(Math.sin(time * 23) * 0.006 * bounce);
       // the arm
-      const k = p.phase === DIGGING ? key(DIGS, p.t) : p.phase !== IDLE ? key(DUMPS, p.t) : p.load > 0 ? CARRY : OPEN, bx = p.x + Math.cos(p.s) * p.r, bz = p.z + Math.sin(p.s) * p.r, gy = ground(bx, bz), mid = ground(p.x + Math.cos(p.s) * (p.r - 1.5), p.z + Math.sin(p.s) * (p.r - 1.5)), up = p.phase === DIGGING ? gy : Math.max(gy, mid - 0.8);
+      const k = p.phase === DIGGING ? key(DIGS, p.t) : p.phase !== IDLE ? key(DUMPS, p.t) : p.load > 0 ? CARRY : OPEN, bx = p.x + Math.cos(p.s) * p.r, bz = p.z + Math.sin(p.s) * p.r, gy = ground(bx, bz), mid = ground(p.x + Math.cos(p.s) * (p.r - 1.5), p.z + Math.sin(p.s) * (p.r - 1.5)), up = p.phase === DIGGING ? gy : Math.max(gy, mid - 0.8) + (p.lift || 0);
       V.set(bx, up, bz).sub(root.position).applyQuaternion(Q.copy(root.quaternion).invert()); const reach = p.r + k[0], high = V.y - house.position.y + k[1], q = first ? 1 : 1 - Math.exp(-dt * (p.phase === IDLE ? 7 : 16)); wx += (reach - wx) * q; wy += (high - wy) * q; th += (k[2] * RAD - th) * q;
       pin[0] = FOOT[0]; pin[1] = FOOT[1]; let dx = wx - pin[0], dy = wy - pin[1], d = Math.hypot(dx, dy); const far = BOOM + STICK - 0.05; if (d > far) { dx *= far / d; dy *= far / d; d = far; } if (d < 2.4) { dx *= 2.4 / d; dy *= 2.4 / d; d = 2.4; }
       const a1 = Math.atan2(dy, dx) + Math.acos((BOOM * BOOM + d * d - STICK * STICK) / (2 * BOOM * d)); spot(pin, a1, BOOM, 0, el); wr[0] = pin[0] + dx; wr[1] = pin[1] + dy; const a2 = Math.atan2(wr[1] - el[1], wr[0] - el[0]); put(boom, pin, a1); put(stick, el, a2); put(bucket, wr, th);

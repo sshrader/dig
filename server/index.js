@@ -36,20 +36,19 @@ const treasury = makeTreasury({ coins: launch.coins, log, onChange: () => { clea
 const recordStore = store('rounds-' + cfg().cluster + '.json'), rec = Object.assign({ n: 0, rounds: [], players: {} }, recordStore.read());
 const arena = makeArena({
   cast, tell, online, first: Math.max(rec.n, treasury.lastRound()) + 1, // a round number is never used twice, because prizes are filed under it
-  cfg: { lobbyMs: num('LOBBY_SECONDS', 15, 0.05, 600) * 1000, overMs: num('OVER_SECONDS', 16, 0.05, 120) * 1000, seconds: num('ROUND_SECONDS', 300, 5, 1800), rate: num('SIM_RATE', 1, 0.1, 200), least: off('BOTS') ? 2 : 1, fill: off('BOTS') ? 0 : num('FILL_TO', 5, 0, 12), max: num('MAX_PLAYERS', 24, 2, 32), perIp: num('PER_IP', 2, 1, 1000) },
+  cfg: { lobbyMs: num('LOBBY_SECONDS', 15, 0.05, 600) * 1000, overMs: num('OVER_SECONDS', 16, 0.05, 120) * 1000, seconds: num('ROUND_SECONDS', 420, 5, 1800), rate: num('SIM_RATE', 1, 0.1, 200), least: off('BOTS') ? 2 : 1, fill: off('BOTS') ? 0 : num('FILL_TO', 5, 0, 12), max: num('MAX_PLAYERS', 24, 2, 28), perIp: num('PER_IP', 2, 1, 1000) },
   prize: () => ({ pot: treasury.pot(), ...treasury.prize() }),
-  // The money is written down the moment a box is found, and goes out while the round carries on.
-  onFind(n, box, seat, lamports) {
-    const p = treasury.award(n, box, seat.wallet, lamports); if (!p) return { ok: false };
+  onWin(n, place, seat, lamports) {
+    const p = treasury.award(n, place, seat.wallet, lamports); if (!p) return { ok: false };
     const x = player(seat); x.won += p.lamports; return { ok: true, note: p.state === 'review' ? 'It goes out once the owner has checked the round.' : '' };
   },
   onEnd(r) {
     rec.n = r.n; const { seats, ...keep } = r; rec.rounds.push(keep); rec.rounds = rec.rounds.slice(-60);
-    seats.forEach((s, i) => { if (!s.wallet) return; const x = player(s), p = r.people[i]; x.rounds++; x.boxes += p.boxes; x.finds += p.finds; x.moved = Math.round((x.moved + p.moved) * 10) / 10; }); recordStore.write(rec);
+    seats.forEach((s, i) => { if (!s.wallet) return; const x = player(s), p = r.people[i]; x.rounds++; x.gold = Math.round(((x.gold || 0) + p.gold) * 100) / 100; x.best = Math.max(x.best || 0, p.gold); x.moved = Math.round((x.moved + p.moved) * 10) / 10; }); recordStore.write(rec);
   },
 });
-function player(s) { const x = rec.players[s.wallet] || (rec.players[s.wallet] = { rounds: 0, boxes: 0, finds: 0, moved: 0, won: 0 }); x.name = s.name; x.at = Date.now(); return x; }
-const leaders = () => Object.entries(rec.players).map(([w, p]) => ({ wallet: short(w), name: p.name, boxes: p.boxes, moved: p.moved, won: p.won })).filter((p) => p.boxes || p.moved > 5).sort((a, b) => b.boxes - a.boxes || b.moved - a.moved).slice(0, 10);
+function player(s) { const x = rec.players[s.wallet] || (rec.players[s.wallet] = { rounds: 0, gold: 0, best: 0, moved: 0, won: 0 }); x.name = s.name; x.at = Date.now(); return x; }
+const leaders = () => Object.entries(rec.players).map(([w, p]) => ({ wallet: short(w), name: p.name, gold: p.gold || 0, best: p.best || 0, won: p.won })).filter((p) => p.gold >= 1).sort((a, b) => b.gold - a.gold).slice(0, 10);
 function coinView() { const c = launch.mainCoin(); if (!c) return null; return { mint: c.mint, symbol: c.symbol || '', img: c.img || '', url: isMain() ? (c.venue === 'launchlab' ? 'https://raydium.io/launchpad/token/?mint=' : 'https://pump.fun/coin/') + c.mint : 'https://explorer.solana.com/address/' + c.mint + '?cluster=devnet' }; }
 const hello = (who) => ({ ...arena.snapshot(who.id), pot: potView(), leaders: leaders(), wallet: who.wallet || '', cluster: cfg().cluster, watching: open });
 
@@ -90,7 +89,7 @@ const office = {
     if (DATA_DIR !== '/data' && !process.env.DATA_DIR) warn.push('There is no volume, so prizes waiting to be paid and all records are lost on each deploy. Attach one at /data.');
     if (!core.privateRpc()) warn.push('Using the public RPC, which often refuses. Set ' + (isMain() ? 'RPC_URL.' : 'DEVNET_RPC_URL.'));
     if (isMain() && !env('PUBLIC_URL')) warn.push('Set PUBLIC_URL to the site\u2019s https address.');
-    send(res, 200, { cluster: c.cluster, warn, pot: potView(), rules: treasury.rules(), ...treasury.office(), finds: Object.fromEntries(rec.rounds.flatMap((x) => x.boxes.filter((b) => b.paid).map((b) => [x.n + ':' + b.kind, { ...x.people[b.p], at: b.at }]))), coins: launch.coins(), shut: arena.shut, phase: arena.phase, watching: open, round: arena.n, maxBuy: c.maxBuy, program: core.PROGRAMS[c.cluster], platformId: c.platformId, pump: treasury.address ? { wallet: treasury.address, bps: c.prizeShareBps } : null });
+    send(res, 200, { cluster: c.cluster, warn, pot: potView(), rules: treasury.rules(), ...treasury.office(), finds: Object.fromEntries(rec.rounds.flatMap((x) => (x.wins || []).filter((b) => b.paid).map((b) => [x.n + ':' + b.place, x.people[b.p]]))), coins: launch.coins(), shut: arena.shut, phase: arena.phase, watching: open, round: arena.n, maxBuy: c.maxBuy, program: core.PROGRAMS[c.cluster], platformId: c.platformId, pump: treasury.address ? { wallet: treasury.address, bps: c.prizeShareBps } : null });
   },
   async claim(req, res) { const r = await treasury.claim(); send(res, r.error ? 409 : 200, r); },
   payout(req, res, b) { const r = treasury.decide(Number(b.round), Number(b.box), b.what); send(res, r.error ? 409 : 200, r); },
@@ -109,9 +108,9 @@ function file(req, res, f, extra) {
   if (/\.(js|css|svg)$/.test(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) { const k = f + etag; if (!zipped.has(k)) zipped.set(k, zlib.gzipSync(fs.readFileSync(f))); h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding'; res.writeHead(200, h); return res.end(zipped.get(k)); }
   res.writeHead(200, h); res.end(fs.readFileSync(f));
 }
-const TITLES = { index: 'DIG: strike the fees', rules: 'How DIG works', office: 'Office' };
+const TITLES = { index: 'Dig: strike gold, win the fees', rules: 'How Dig works', office: 'Office' };
 function page(req, res, name, who) {
-  let html = fs.readFileSync(path.join(PUBLIC, name + '.html'), 'utf8'); const t = TITLES[name], d = 'Drive an excavator, scan the ground and dig up buried boxes full of the coin\u2019s fees, against everybody else on the site. Free to play in your browser.', base = baseUrl(req);
+  let html = fs.readFileSync(path.join(PUBLIC, name + '.html'), 'utf8'); const t = TITLES[name], d = 'Strip the topsoil, dig the pay gravel, truck it to your sluice. The most gold at the weigh-in wins the coin\u2019s fees. Free to play in your browser.', base = baseUrl(req);
   html = html.replace('<!--HEAD-->', () => `<title>${esc(t)}</title><meta name="description" content="${esc(d)}"><meta property="og:title" content="${esc(t)}"><meta property="og:description" content="${esc(d)}"><meta property="og:url" content="${esc(base)}"><meta name="twitter:card" content="summary"><meta name="theme-color" content="#22262a"><link rel="icon" href="/favicon.svg" type="image/svg+xml">`).split('%B%').join(BUILD);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache', ...PAGE, ...(who ? {} : { 'Set-Cookie': cookieFor(req, { id: crypto.randomBytes(9).toString('hex') }) }) }); res.end(html);
 }

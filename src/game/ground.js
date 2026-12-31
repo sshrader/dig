@@ -1,5 +1,5 @@
 // The ground you dig. One mesh whose heights follow the rules' ground, sliding to each change instead of jumping, and a material that shows
-// what is underneath: packed surface, topsoil, clay, sand and grey marl, by how deep the cut is. Loose spoil looks loose.
+// what is underneath: packed surface, topsoil, clay, the grey gravel with the gold in it, and bedrock, by how deep the cut is. Loose spoil looks loose.
 import * as THREE from 'three';
 import { N, HALF, CELL } from '../../shared/sim.js';
 
@@ -30,9 +30,9 @@ export function soilMaterial() {
       float loose = clamp(vSoil.y * 5., 0., 1.), deep = vSoil.x - vW.y, d = deep + (mid.b - .5) * .28 + (near.r - .5) * .1, cut = smoothstep(.03, .14, deep + (near.r - .5) * .06);
       vec3 packed = mix(${c('#8d7a5e')}, ${c('#a8987c')}, mid.r) * (.82 + .36 * near.r); packed = mix(packed, ${c('#6f5f49')}, smoothstep(.45, .75, far.x) * .6);
       packed = mix(packed, ${c('#aaa59a')}, smoothstep(.35, .8, near.g) * .7);
-      float edge = max(abs(vW.x), abs(vW.z)), green = smoothstep(.62, .78, far.x * .6 + mid.b * .4 + smoothstep(41., 53., edge) * .5);
-      packed = mix(packed, mix(${c('#535e30')}, ${c('#7f8449')}, near.r * .5 + far.x * .5) * (.8 + .35 * mid.r), green * (.3 + .6 * smoothstep(.3, .6, near.r + smoothstep(48., 53., edge) * .5)));
-      vec3 layer = ${c('#3d2c1f')}; layer = mix(layer, ${c('#8c5732')}, smoothstep(.2, .34, d)); layer = mix(layer, ${c('#b58a55')}, smoothstep(.95, 1.12, d)); layer = mix(layer, ${c('#a5673a')}, smoothstep(1.5, 1.62, d)); layer = mix(layer, ${c('#7c7a72')}, smoothstep(2.25, 2.5, d)); layer = mix(layer, ${c('#a3a297')}, smoothstep(3.2, 3.5, d));
+      float edge = max(abs(vW.x), abs(vW.z)), green = smoothstep(.70, .86, far.x * .6 + mid.b * .4 + smoothstep(62., 84., edge) * .5);
+      packed = mix(packed, mix(${c('#535e30')}, ${c('#7f8449')}, near.r * .5 + far.x * .5) * (.8 + .35 * mid.r), green * (.3 + .6 * smoothstep(.3, .6, near.r + smoothstep(66., 84., edge) * .5)));
+      vec3 layer = ${c('#3d2c1f')}; layer = mix(layer, ${c('#8c5732')}, smoothstep(.2, .34, d)); layer = mix(layer, ${c('#a9784a')}, smoothstep(.72, .86, d)); float gravel = smoothstep(1.02, 1.16, d); layer = mix(layer, mix(${c('#6d6e68')}, ${c('#8b8778')}, mid.r), gravel); layer = mix(layer, ${c('#a8a59a')}, gravel * smoothstep(.25, .7, near.g)); layer = mix(layer, ${c('#5f5548')}, gravel * smoothstep(.35, .8, mid.g) * .8); float rock = smoothstep(2.24, 2.34, d + (mid.r - .5) * .06); layer = mix(layer, mix(${c('#33383d')}, ${c('#4d545a')}, mid.r), rock);
       layer *= .78 + .3 * near.r + .22 * mid.r - .12 * sin(d * 38. + mid.r * 7.) * wn.x - .12 * sin(d * 38. + mid.r * 7.) * wn.z; layer = mix(layer, ${c('#8f8a80')}, smoothstep(.45, .9, near.g) * .55);
       vec3 heap = mix(${c('#5d3f29')}, ${c('#96693f')}, clamp(mid.r * .9 + near.r * .35 - .1, 0., 1.)) * (.66 + .6 * near.r); heap = mix(heap, ${c('#8d867a')}, smoothstep(.4, .9, near.g) * .5);
       vec3 ground = mix(mix(packed, layer, cut), heap, loose);
@@ -53,12 +53,12 @@ export function makeTerrain(scene, touch) {
   for (let j = 0, q = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const k = j * N + i; if ((i + j) % 2) index.set([k, k + N, k + 1, k + 1, k + N, k + N + 1], q); else index.set([k, k + N, k + N + 1, k, k + N + 1, k + 1], q); q += 6; }
   const geo = new THREE.BufferGeometry(), at = (a, n) => { const b = new THREE.BufferAttribute(a, n); b.setUsage(THREE.DynamicDrawUsage); return b; }; geo.setAttribute('position', at(pos, 3)); geo.setAttribute('normal', at(nor, 3)); geo.setAttribute('soil', at(soil, 3)); geo.setIndex(new THREE.BufferAttribute(index, 1)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 80);
   const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.castShadow = !touch; mesh.frustumCulled = false; scene.add(mesh);
-  // Outside the fence the ground carries on from the edge and rolls away into fields.
+  // Outside the pit the ground carries on from the edge and rolls away into fields.
   const steps = [0, 0.6, 2, 5, 11, 24, 50, 100, 190, 330], rim = []; for (let i = 0; i < N - 1; i++) rim.push([i, 0]); for (let j = 0; j < N - 1; j++) rim.push([N - 1, j]); for (let i = N - 1; i > 0; i--) rim.push([i, N - 1]); for (let j = N - 1; j > 0; j--) rim.push([0, j]);
   const oPos = new Float32Array(rim.length * steps.length * 3), oGeo = new THREE.BufferGeometry(), oIdx = []; oGeo.setAttribute('position', new THREE.BufferAttribute(oPos, 3)); oGeo.setAttribute('soil', new THREE.BufferAttribute(new Float32Array(rim.length * steps.length * 3), 3));
   for (let s = 0; s < steps.length - 1; s++) for (let i = 0; i < rim.length; i++) { const n = (i + 1) % rim.length, a = s * rim.length + i, b = s * rim.length + n, e = a + rim.length, f = b + rim.length; oIdx.push(a, b, e, b, f, e); } oGeo.setIndex(oIdx); const outer = new THREE.Mesh(oGeo, mat); outer.receiveShadow = true; outer.frustumCulled = false; scene.add(outer);
   const roll = (x, z) => Math.sin(x * 0.021 + 1) * Math.cos(z * 0.018) * 3 + Math.sin(x * 0.008 - z * 0.011) * 7;
-  function outside(x, z) { const cx = Math.max(-HALF, Math.min(HALF, x)), cz = Math.max(-HALF, Math.min(HALF, z)), d = Math.hypot(x - cx, z - cz), k = Math.min(1, d / 60), i = Math.round((cx + HALF) / CELL), j = Math.round((cz + HALF) / CELL); return (g ? g.first[j * N + i] / 100 : 0) * (1 - k) + roll(x, z) * k * k * 0.6; }
+  function outside(x, z) { const cx = Math.max(-HALF, Math.min(HALF, x)), cz = Math.max(-HALF, Math.min(HALF, z)), d = Math.hypot(x - cx, z - cz), k = Math.min(1, Math.max(0, d - 12) / 60), i = Math.round((cx + HALF) / CELL), j = Math.round((cz + HALF) / CELL); return (g ? g.first[j * N + i] / 100 : 0) * (1 - k) + roll(x, z) * k * k * 0.6; }
 
   function write(i0, j0, i1, j1) {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * N + i; pos[k * 3 + 1] = shown[k]; soil[k * 3 + 1] = g.loose[k] / 100; }

@@ -15,7 +15,7 @@ const SOL = 1e9, MEMO = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfc
 const lamports = (k, dflt, min, max) => Math.round(num(k, dflt, min, max) * SOL);
 const rules = () => ({
   mode: /^(auto|review|off)$/.test(env('PAYOUT')) ? env('PAYOUT') : isMain() ? 'review' : 'auto',
-  share: num('PRIZE_PCT', 80, 1, 100) / 100,             // of the pot, shared between a round's three boxes. The rest starts the next pot
+  share: num('PRIZE_PCT', 80, 1, 100) / 100,             // of the pot, shared between a round's top three. The rest starts the next pot
   min: lamports('MIN_PRIZE_SOL', 0.05, 0.002, 1000),     // smaller pots roll over
   max: lamports('MAX_PRIZE_SOL', 5, 0.002, 1000),        // whatever goes wrong, one round never pays more than this
   reserve: lamports('RESERVE_SOL', 0.02, 0.005, 100),    // stays in the wallet for network fees
@@ -118,6 +118,7 @@ function makeTreasury({ coins, onChange = () => {}, log = () => {} }) {
 
   // ---------- paying ----------
   // Writes the prize down. If that fails, this throws and the round pays nothing, so the money stays in the pot.
+  // box: which of the round's prizes this is, counted from 0. First, second and third place now.
   function award(round, box, wallet, amount) {
     const r = rules(); if (!key || r.mode === 'off' || !(amount > 0) || amount > r.max || list.some((p) => p.round === round && p.box === box)) return null;
     const p = { round, box, wallet, lamports: amount, state: r.mode === 'auto' ? 'queued' : 'review', at: Date.now(), tries: 0 };
@@ -127,7 +128,7 @@ function makeTreasury({ coins, onChange = () => {}, log = () => {} }) {
     if (p.state === 'queued') {
       const bal = await conn.getBalance(key.publicKey);
       if (bal < p.lamports + 900000 + 10000) { p.note = 'Waiting: the wallet holds less than this prize.'; return false; } // leaves the account its rent
-      const b = await build([SystemProgram.transfer({ fromPubkey: key.publicKey, toPubkey: new PublicKey(p.wallet), lamports: p.lamports }), new TransactionInstruction({ programId: MEMO, keys: [], data: Buffer.from('DIG round ' + p.round + ', box ' + (p.box + 1)) })], 60000);
+      const b = await build([SystemProgram.transfer({ fromPubkey: key.publicKey, toPubkey: new PublicKey(p.wallet), lamports: p.lamports }), new TransactionInstruction({ programId: MEMO, keys: [], data: Buffer.from('DIG round ' + p.round + ', place ' + (p.box + 1)) })], 60000);
       Object.assign(p, { state: 'sending', sig: b.sig, raw: b.raw.toString('base64'), lastValid: b.lastValid, tries: p.tries + 1, note: '' });
       save(); // before it is sent, never after
       await conn.sendRawTransaction(b.raw, { maxRetries: 3 }).catch((e) => { p.note = String(e.message).slice(0, 160); }); return true;
@@ -142,7 +143,7 @@ function makeTreasury({ coins, onChange = () => {}, log = () => {} }) {
   async function pay() {
     if (!key) return; if (paying) { again = true; return; } paying = true; again = false;
     try { for (const p of list.filter((x) => x.state === 'sending' || x.state === 'queued')) { for (let i = 0; i < 40; i++) { if (!(await advance(p))) break; await nap(Number(env('POLL_MS')) || 2000); } } }
-    catch (e) { log('Paying: ' + String(e.message).replace(/https?:\/\/\S+/g, 'the RPC')); } finally { paying = false; if (again) pay(); } // a box found while another was being paid
+    catch (e) { log('Paying: ' + String(e.message).replace(/https?:\/\/\S+/g, 'the RPC')); } finally { paying = false; if (again) pay(); } // another prize came in meanwhile
   }
   // From the office. A prize that is being sent cannot be stopped or doubled.
   function decide(round, box, what) {

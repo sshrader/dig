@@ -34,13 +34,13 @@ export function makeField({ n, ground, seat, input, on, again }) {
       const out = new Map(), now = performance.now() / 1000;
       if (shift !== null) { const t = now + shift - LATE; for (const [id, l] of seen) { if (live && t - l[l.length - 1].t0 > 1.2) continue; let i = l.length - 1; while (i > 0 && l[i - 1].t0 > t) i--; const b = l[i], a = l[i - 1] || b, q = b.t0 > a.t0 ? Math.max(0, Math.min(1, (t - a.t0) / (b.t0 - a.t0))) : 1; out.set(id, { ...b, x: a.x + (b.x - a.x) * q, z: a.z + (b.z - a.z) * q, h: mix(a.h, b.h, q), s: mix(a.s, b.s, q), r: a.r + (b.r - a.r) * q, t: a.phase === b.phase ? a.t + (b.t - a.t) * q : b.t }); } }
       if (me && live) { spare = Math.min(spare + dt, 0.15); while (spare >= DT) { spare -= DT; const r = me.step(input.read(me.body)); if (ws.readyState === 1) { ws.send(packInput(r.seq, r.input)); sent.set(r.seq, performance.now()); if (sent.size > 90) sent.delete(sent.keys().next().value); } } me.ease(dt); }
-      if (me) out.set(seat(), { id: seat(), ...me.at(live ? spare / DT : 1) }); return out;
+      const own = out.get(seat()); if (me && own) out.set(seat(), { ...me.at(live ? spare / DT : 1), id: seat(), truck: own.truck, gold: own.gold, hop: own.hop }); return out; // your truck and plant are the server's to move
     },
   };
 }
 // Something to watch while nobody is digging: bots at work on your own machine.
 export function makeShow({ on }) {
-  const hex = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join(''), g = newGame(hex(), hex(), 240), n = 6, bots = Array.from({ length: n }, () => { addPlayer(g).bot = true; return makeBot(); }); g.players.forEach((p, i) => { const a = i * 1.05 + 0.4; p.x = Math.cos(a) * (8 + (i % 3) * 5); p.z = Math.sin(a) * (8 + (i % 3) * 5); }); let spare = 0;
+  const hex = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join(''), g = newGame(hex(), hex(), 300), n = 6, bots = Array.from({ length: n }, () => { addPlayer(g).bot = true; return makeBot(); }); g.players.forEach((p, i) => { const a = i * 1.05 + 0.4; p.x = Math.cos(a) * (9 + (i % 3) * 6); p.z = Math.sin(a) * (9 + (i % 3) * 6); p.h = p.s = a + 2; p.truck.x = p.x + Math.cos(a) * 6; p.truck.z = p.z + Math.sin(a) * 6; }); let spare = 0;
   // The show's ground is dug by its own rules, so work out afterwards which cells to redraw.
   return { show: true, ground: g.ground, people: g.players.map((_, i) => ({ name: NAMES[i], bot: true })), close() {}, get done() { return over(g); },
     frame(dt) { spare = Math.min(spare + dt, 0.1); while (spare >= DT) { spare -= DT; if (!over(g)) { for (const p of g.players) act(g, p, bots[p.id](g, p)); advance(g); const ev = g.ev; g.ev = []; ev.forEach((e) => on(e, e.i ? { box: around(e) } : null)); } } return new Map(g.players.map((p) => [p.id, { ...p }])); } };
